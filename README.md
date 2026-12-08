@@ -39,6 +39,12 @@ Xtream Codes API ile çalışan, TV kumandasıyla kullanılmak üzere tasarlanm�
 
 Tam ekranda **Geri** listeleri açar (yayın küçük pencerede sürer); listeler açıkken ikinci **Geri** yayını kapatıp ana ekrana döner.
 
+## Anahtarları telefondan gönder
+
+Ayarlar → **Anahtarları telefondan al** → **Telefondan gönder**. TV bir QR kod ve 10 karakterlik bir kod gösterir. Telefonla QR'ı okut (ya da `fundigundi99-max.github.io/XtreamTV/keys.html` adresini açıp kodu yaz), OpenSubtitles, YouTube ve OMDb anahtarlarını yapıştır, **TV'ye gönder**'e bas. Birkaç saniye içinde TV kaydeder.
+
+Anahtarlar telefonda bu kodla şifrelenir ve ntfy.sh üzerinden iletilir; aracı servis yalnızca şifreli metni görür. Bu sayfa GitHub Pages'te çalışır: depoda **Settings → Pages → Branch: main / (root) → Save** açık olmalı.
+
 ## Sesli arama
 
 Soldaki menüde en üstte **Ara** var. Kanal, film ve dizilerde birlikte arar.
