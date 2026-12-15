@@ -4,7 +4,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
  * Eski TV tarayıcıları için ES5 ile yazıldı (Tizen 3+, webOS 3+). */
 (function () {
   'use strict';
-  var APP_VERSION = '1.10.0';
+  var APP_VERSION = '1.10.1';
 
   function $(s) { return document.querySelector(s); }
   function enc(s) { return encodeURIComponent(s); }
@@ -154,11 +154,49 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var name = currentScreen(), scr = $('#' + name);
     if (name === 'player') scr = P.layer === 'guide' ? $('#guide') : P.layer === 'menu' ? $('#pmenu') : P.layer === 'find' ? $('#pfind') : $('#pbar');
     else if (name === 'main' && D.open) scr = $('#detail');
-    var all = scr.querySelectorAll('.f'), out = [];
+    var all = scr.querySelectorAll('.f'), out = [], itemsBox = $('#items'), anyItem = false;
     for (var i = 0; i < all.length; i++) {
+      // Ana listedeki yüzlerce afiş tek tek ölçülmez: yalnızca biri aday olur (hızlı yol: gridMove)
+      if (all[i].parentNode === itemsBox) {
+        if (anyItem) continue;
+        var rem = S.zoneFocus.items;
+        var pick = rem && rem.parentNode === itemsBox ? rem : itemsBox.querySelector('.item');
+        if (pick && pick.offsetParent !== null) { out.push(pick); anyItem = true; }
+        continue;
+      }
       if (all[i].offsetParent !== null && !all[i].disabled) out.push(all[i]);
     }
     return out;
+  }
+
+  // Ana listede (afiş ızgarası ya da satırlar) komşuyu sıra numarasından bul: ölçüm yok
+  function gridCols(box) {
+    var first = box.querySelector('.item');
+    if (!first) return 1;
+    if (box._cols && box._colsW === box.clientWidth && box._colsN === box.children.length) return box._cols;
+    var top = first.offsetTop, n = 0, el = first;
+    while (el && el.offsetTop === top) { n++; el = el.nextElementSibling; }
+    box._cols = Math.max(1, n); box._colsW = box.clientWidth; box._colsN = box.children.length;
+    return box._cols;
+  }
+  function gridMove(dir, cur) {
+    var box = $('#items');
+    if (!cur || cur.parentNode !== box || !cur.classList.contains('item')) return false;
+    var items = box.children, i = Array.prototype.indexOf.call(items, cur), cols = gridCols(box), t = -1;
+    if (dir === 'right') { if ((i + 1) % cols !== 0 && i + 1 < items.length) t = i + 1; else if (cols > 1 && i + 1 < items.length) return true; }
+    else if (dir === 'left') { if (i % cols !== 0) t = i - 1; }
+    else if (dir === 'down') {
+      if (i + cols >= items.length && S.rendered < S.list.length && !S.seriesView) { renderMore(); items = box.children; }
+      if (i + cols < items.length) t = i + cols;
+      else if (Math.floor(i / cols) < Math.floor((items.length - 1) / cols)) t = items.length - 1;
+      else return true;
+    }
+    else if (dir === 'up') { if (i - cols >= 0) t = i - cols; }
+    if (t < 0) return false;
+    var el = items[t];
+    if (!el || !el.classList.contains('f')) return false;
+    focusEl(el);
+    return true;
   }
 
   function zoneOf(el) {
@@ -180,7 +218,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function focusEl(el) {
     if (!el) return;
-    el.focus();
+    // Kaydırmayı kendimiz yapıyoruz; tarayıcının ayrıca kaydırması TV'de pahalı
+    try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
     var sp = scrollParent(el);
     if (!sp) return;
     var top = el.offsetTop, bottom = top + el.offsetHeight, margin = el.offsetHeight;
@@ -189,8 +228,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function move(dir) {
-    var list = focusables();
     var cur = document.activeElement;
+    if (gridMove(dir, cur)) return;
+    var list = focusables();
     if (list.indexOf(cur) < 0) { focusEl(list[0]); return; }
     var r = cur.getBoundingClientRect();
     var best = null, bestScore = Infinity;
@@ -1119,10 +1159,14 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     $('#h-meta').innerHTML = meta;
     $('#h-plot').textContent = '';
     var img = sec === 'series' ? it.cover : it.stream_icon;
-    $('#hero .h-bg').style.backgroundImage = img ? 'url("' + String(img).replace(/"/g, '%22') + '")' : 'none';
-    $('#hero').classList.add('soft');
-    // Sağlayıcıdan arka plan görseli ve konuyu, kumanda bir öğede durunca al
+    // Görseller yalnızca kumanda bir öğede durunca değişir: hızlı gezinirken her afişte büyük resim çizilmez
     heroTimer = setTimeout(function () {
+      if (heroItem !== it) return;
+      $('#hero .h-bg').style.backgroundImage = img ? 'url("' + String(img).replace(/"/g, '%22') + '")' : 'none';
+      $('#hero').classList.add('soft');
+      heroTimer = setTimeout(heroInfo, 350);
+    }, 180);
+    function heroInfo() {
       detailInfo(sec, it).then(function (d) {
         if (heroItem !== it) return;
         var info = (d && d.info) || {};
@@ -1133,7 +1177,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
         $('#h-meta').innerHTML += extra.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('');
         $('#h-plot').textContent = info.plot || info.description || '';
       }).catch(noop);
-    }, 450);
+    }
   }
 
   /* ---------------- Film / dizi bilgi sayfası ---------------- */
@@ -3278,6 +3322,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     }
   }
 
+  // Tuş basılı tutulunca TV olayları kuyruğa yığar ve imleç geç kalır: işlenemeyen tekrarları at
+  var lastKeyAt = 0;
+  document.addEventListener('keydown', function (e) {
+    var now = Date.now();
+    if (e.repeat && now - lastKeyAt < 70 && e.keyCode >= 37 && e.keyCode <= 40) { e.preventDefault(); return; }
+    lastKeyAt = now;
+  }, true);
   document.addEventListener('keydown', function (e) {
     var k = e.keyCode, a = document.activeElement;
     var inInput = a && a.tagName === 'INPUT';
