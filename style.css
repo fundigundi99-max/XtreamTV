@@ -641,3 +641,8 @@ h1, h2, h3, #h-title, #osd-title { letter-spacing: -0.02em; }
 #player.guide-open #zapbox { display: none; }
 
 .pm-codes { text-align: right; font-variant-numeric: tabular-nums; line-height: 1.5; }
+
+/* İzlerken uygulamayı uyanık tut: köşede görünmeyecek kadar küçük, sürekli hareket eden nokta.
+   Bazı TV'ler tam ekran video sırasında hareketsiz sayfayı bekletiyor; tuşlar ve kanal geçişi gecikiyordu. */
+#keepalive { position: absolute; right: 0; bottom: 0; width: 2px; height: 2px; background: rgba(255, 255, 255, 0.03); pointer-events: none; animation: keepalive 1s steps(2) infinite; }
+@keyframes keepalive { 50% { transform: translateX(-1px); } }

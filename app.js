@@ -4,7 +4,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
  * Eski TV tarayıcıları için ES5 ile yazıldı (Tizen 3+, webOS 3+). */
 (function () {
   'use strict';
-  var APP_VERSION = '1.13.2';
+  var APP_VERSION = '1.13.3';
 
   function $(s) { return document.querySelector(s); }
   function enc(s) { return encodeURIComponent(s); }
@@ -3502,7 +3502,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   /* ---------------- Hız ölçümü (TV'nin kendisinde) ---------------- */
   // Her tuş için: tuşa basıldığı an ile ekranın ilk yenilenmesi arasındaki süre (TV meşgulse bekleme dahil).
   // Her yayın için: açılması istendiği an ile görüntünün başladığı an arasındaki süre.
-  var PM = { keys: [], opens: [], openAt: 0, openName: '', codes: [], timerLate: [] };
+  var PM = { keys: [], opens: [], openAt: 0, openName: '', codes: [], timerLate: [], stall: { live: [], vod: [] } };
+  // İzlerken uygulamanın ne kadar bekletildiğini ölç: her yarım saniyede bir kalp atışı, geç kalırsa kaydet
+  (function () {
+    var last = Date.now();
+    setInterval(function () {
+      var now = Date.now(), late = now - last - 500;
+      last = now;
+      if (currentScreen() !== 'player' || !S.play) return;
+      var arr = PM.stall[S.play.type === 'live' ? 'live' : 'vod'];
+      arr.push(Math.max(0, late));
+      if (arr.length > 240) arr.shift();
+    }, 500);
+  })();
   var ZONE_NAMES = { items: 'liste', cats: 'kategoriler', rail: 'sol menü', search: 'arama kutusu', filters: 'filtreler', find: 'arama', settings: 'ayarlar', hero: 'vitrin' };
   function pmNow() { return window.performance && performance.now ? performance.now() : Date.now(); }
   function pmPlace() {
@@ -3560,6 +3572,13 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       last.forEach(function (x) { s2 += x.ms; if (x.ms > mx.ms) mx = x; });
       html += row('Yayın açılışı (son ' + last.length + ')', 'ortalama ' + pmSec(s2 / last.length) + ', en uzun ' + pmSec(mx.ms) + ' (' + mx.name + ')');
     }
+    ['vod', 'live'].forEach(function (t) {
+      var a = PM.stall[t];
+      if (!a.length) return;
+      var mx = Math.max.apply(null, a), over = a.filter(function (x) { return x > 300; }).length;
+      html += row('İzlerken bekleme (' + (t === 'live' ? 'kanal' : 'film / dizi') + ')', 'en çok ' + mx + ' ms' + (over ? ', ' + over + ' kez 0,3 sn’den uzun' : ', sorun yok'));
+    });
+    if (AV.ctx) html += row('Ses senkronu', 'açık (sıfırlarsan ses yolu normale döner)');
     if (PM.timerLate.length) html += row('Zamanlayıcı gecikmesi (kanal)', 'en çok ' + Math.max.apply(null, PM.timerLate) + ' ms');
     if (PM.codes.length) html += '<div class="set-row"><span>Son basılan tuşlar</span><span class="pm-codes">' + PM.codes.map(esc).join('<br>') + '</span></div>';
     return html;
