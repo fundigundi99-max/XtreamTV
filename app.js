@@ -4,7 +4,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
  * Eski TV tarayıcıları için ES5 ile yazıldı (Tizen 3+, webOS 3+). */
 (function () {
   'use strict';
-  var APP_VERSION = '1.13.1';
+  var APP_VERSION = '1.13.2';
 
   function $(s) { return document.querySelector(s); }
   function enc(s) { return encodeURIComponent(s); }
@@ -1880,6 +1880,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     video.addEventListener('play', pauseUi);
     video.addEventListener('playing', pauseUi);
     video.addEventListener('playing', pmOpenDone);
+    video.addEventListener('playing', function () { if (!zapPend) $('#zapbox').classList.add('hidden'); });
+    video.addEventListener('error', function () { if (!zapPend) $('#zapbox').classList.add('hidden'); });
     video.addEventListener('loadedmetadata', function () {
       applyZoom();
       setTimeout(applyTrackPrefs, 500);
@@ -1955,24 +1957,37 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   // Kanal değiştirme: ad hemen görünür, yayın tuşa basmayı bırakınca açılır. Arka arkaya basınca
   // sağlayıcıya her kanal için ayrı bağlantı gitmez (tek bağlantı izni olan hesaplarda geçişi çok hızlandırır)
-  // Eski yayın burada durdurulmaz: durdurma TV'yi bir an dondurur, o sırada basılan tuşlar birikip
-  // kanal fazla atlardı. Yeni kanalın adı hemen büyük kutuda görünür; yayın tuş bırakılınca açılır.
-  var zapT = 0;
+  // Kanal değiştirme. Bazı TV'ler tam ekran video oynarken zamanlayıcıları bir sonraki tuşa kadar bekletiyor:
+  // geçiş zamanlayıcıya bağlı olursa kanal ilk basışta değişmez, bir sonraki tuşta (ses tuşu bile) değişir.
+  // Bu yüzden ilk basış kanalı hemen açar; hızlı art arda basışlar tuş bırakılınca (keyup) tek seferde açılır.
+  var zapT = 0, zapPend = false, zapLast = 0, zapDue = 0;
   function zap(d) {
     var p = S.play, n = p.list.length;
     p.idx = (p.idx + d + n) % n;
     var it = p.list[p.idx], box = $('#zapbox');
     box.innerHTML = '<b>' + esc(String(it.num || p.idx + 1)) + '</b><span>' + esc(it.name || it.title || '') + '</span>';
     box.classList.remove('hidden');
-    clearTimeout(box._h);
+    var now = Date.now();
+    if (!zapPend && now - zapLast > 700) { zapLast = now; loadCurrent(); return; }
+    zapPend = true;
     clearTimeout(zapT);
-    zapT = setTimeout(function () {
-      zapT = 0;
-      if (S.play !== p) return;
-      loadCurrent();
-      box._h = setTimeout(function () { box.classList.add('hidden'); }, 1500);
-    }, 350);
+    zapDue = now + 350;
+    zapT = setTimeout(zapFlush, 350);
   }
+  function zapFlush() {
+    clearTimeout(zapT); zapT = 0;
+    if (!zapPend) return;
+    if (zapDue) PM.timerLate.push(Math.max(0, Date.now() - zapDue));
+    if (PM.timerLate.length > 10) PM.timerLate.shift();
+    zapPend = false; zapDue = 0;
+    zapLast = Date.now();
+    if (S.play && S.play.type === 'live') loadCurrent();
+  }
+  // Kanal tuşu bırakılınca bekleyen geçişi hemen yap (zamanlayıcıyı beklemeden)
+  document.addEventListener('keyup', function (e) {
+    var k = e.keyCode;
+    if ((k === 427 || k === 428 || k === 33 || k === 34) && zapPend && currentScreen() === 'player') { zapDue = 0; zapFlush(); }
+  });
 
   function hideLayers() {
     $('#pmenu').classList.add('hidden');
@@ -1984,7 +1999,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function closePlayer() {
-    clearTimeout(zapT); zapT = 0; $('#zapbox').classList.add('hidden');
+    clearTimeout(zapT); zapT = 0; zapPend = false; $('#zapbox').classList.add('hidden');
     if (M.on) stopMulti(false);
     savePos(true);
     stopVideo();
@@ -3487,7 +3502,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   /* ---------------- Hız ölçümü (TV'nin kendisinde) ---------------- */
   // Her tuş için: tuşa basıldığı an ile ekranın ilk yenilenmesi arasındaki süre (TV meşgulse bekleme dahil).
   // Her yayın için: açılması istendiği an ile görüntünün başladığı an arasındaki süre.
-  var PM = { keys: [], opens: [], openAt: 0, openName: '', codes: [] };
+  var PM = { keys: [], opens: [], openAt: 0, openName: '', codes: [], timerLate: [] };
   var ZONE_NAMES = { items: 'liste', cats: 'kategoriler', rail: 'sol menü', search: 'arama kutusu', filters: 'filtreler', find: 'arama', settings: 'ayarlar', hero: 'vitrin' };
   function pmNow() { return window.performance && performance.now ? performance.now() : Date.now(); }
   function pmPlace() {
@@ -3545,6 +3560,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       last.forEach(function (x) { s2 += x.ms; if (x.ms > mx.ms) mx = x; });
       html += row('Yayın açılışı (son ' + last.length + ')', 'ortalama ' + pmSec(s2 / last.length) + ', en uzun ' + pmSec(mx.ms) + ' (' + mx.name + ')');
     }
+    if (PM.timerLate.length) html += row('Zamanlayıcı gecikmesi (kanal)', 'en çok ' + Math.max.apply(null, PM.timerLate) + ' ms');
     if (PM.codes.length) html += '<div class="set-row"><span>Son basılan tuşlar</span><span class="pm-codes">' + PM.codes.map(esc).join('<br>') + '</span></div>';
     return html;
   }
@@ -3558,6 +3574,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var scr = currentScreen(), where = scr === 'player' ? (P.layer ? 'izlerken menü' : 'izlerken') : scr === 'main' ? 'ana ekran' : scr;
     PM.codes.push(e.keyCode + (e.key && e.key.length > 1 ? ' ' + e.key : '') + ' (' + where + ')');
     if (PM.codes.length > 16) PM.codes.shift();
+    if (VOLUME_KEYS[e.keyCode]) { e.stopImmediatePropagation(); return; }
+  }, true);
+  document.addEventListener('keyup', function (e) {
     if (VOLUME_KEYS[e.keyCode]) { e.stopImmediatePropagation(); return; }
   }, true);
   document.addEventListener('keydown', function (e) {

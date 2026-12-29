@@ -142,12 +142,29 @@ function fakeData() {
   await p.waitForTimeout(900);
   const title = await p.$eval('#osd-title', (e) => e.textContent);
   check(/^4\s/.test(title), 'CH+ 3 kez: tam 3 kanal ilerler (' + title.trim() + ')');
-  check(streams.length === 1, 'arka arkaya basınca sağlayıcıya tek bağlantı gider (' + streams.length + ')');
+  check(streams.length <= 2, 'arka arkaya basınca sağlayıcıya en fazla 2 bağlantı gider (' + streams.length + ')');
+  // Zamanlayıcı hiç çalışmasa bile (bazı TV'ler bekletiyor) ilk basış kanalı hemen açmalı
   streams = [];
+  await p.waitForTimeout(900);
+  await p.evaluate(() => { window.__st = window.setTimeout; window.setTimeout = function () { return 0; }; });
+  const ch0 = parseInt(await p.$eval('#osd-title', (e) => e.textContent), 10);
+  await key(33); await p.waitForTimeout(150);
+  check(streams.length === 1 && parseInt(await p.$eval('#osd-title', (e) => e.textContent), 10) === ch0 + 1, 'zamanlayıcı çalışmasa da ilk kanal basışı (PageUp) kanalı hemen açar');
+  await key(33); await key(33);
+  await p.evaluate(() => document.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 33, bubbles: true })));
+  await p.waitForTimeout(150);
+  check(streams.length === 2 && parseInt(await p.$eval('#osd-title', (e) => e.textContent), 10) === ch0 + 3, 'hızlı basışlar tuş bırakılınca açılır, başka tuş beklemez');
+  await p.evaluate(() => { window.setTimeout = window.__st; });
+  const afterKeyup = await p.$eval('#osd-title', (e) => e.textContent);
+  await key(448); await p.waitForTimeout(600);
+  check((await p.$eval('#osd-title', (e) => e.textContent)) === afterKeyup, 'ses kısma bekleyen bir geçişi tetiklemez');
+  await p.waitForTimeout(900);
+  streams = [];
+  const base = parseInt(await p.$eval('#osd-title', (e) => e.textContent), 10);
   for (let i = 0; i < 20; i++) { await key(CHU, true); await p.waitForTimeout(50); }
   await p.waitForTimeout(900);
   const t2 = await p.$eval('#osd-title', (e) => e.textContent);
-  const jumped = parseInt(t2, 10) - 4;
+  const jumped = parseInt(t2, 10) - base;
   check(jumped >= 2 && jumped <= 6, 'CH+ 1 sn basılı: kontrollü ilerler (' + jumped + ' kanal)');
   await timeKeys('Kanal izlerken CH+', Array(20).fill(CHU));
   await p.waitForTimeout(900);
