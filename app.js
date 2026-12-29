@@ -4,7 +4,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
  * Eski TV tarayıcıları için ES5 ile yazıldı (Tizen 3+, webOS 3+). */
 (function () {
   'use strict';
-  var APP_VERSION = '1.10.1';
+  var APP_VERSION = '1.12.0';
 
   function $(s) { return document.querySelector(s); }
   function enc(s) { return encodeURIComponent(s); }
@@ -154,19 +154,69 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var name = currentScreen(), scr = $('#' + name);
     if (name === 'player') scr = P.layer === 'guide' ? $('#guide') : P.layer === 'menu' ? $('#pmenu') : P.layer === 'find' ? $('#pfind') : $('#pbar');
     else if (name === 'main' && D.open) scr = $('#detail');
-    var all = scr.querySelectorAll('.f'), out = [], itemsBox = $('#items'), anyItem = false;
+    focusTick++;
+    var all = scr.querySelectorAll('.f'), out = [], itemsBox = $('#items'), anyItem = false, seenList = {};
     for (var i = 0; i < all.length; i++) {
+      // Uzun dikey listelerde (kategoriler, izlerken açılan listeler) yalnızca bir satır aday olur
+      var par = all[i].parentNode, pid = par && par.id;
+      var isRow = par && par.classList && par.classList.contains('hrow');
+      if (FAST_LISTS[pid] || isRow) {
+        if (isRow) { if (par._seen === focusTick) continue; par._seen = focusTick; }
+        else { if (seenList[pid]) continue; seenList[pid] = 1; }
+        var last = par._last && par._last.parentNode === par && par._last.offsetParent !== null ? par._last : null;
+        if (!last) for (var q = i; q < all.length && all[q].parentNode === par; q++) if (all[q].offsetParent !== null && !all[q].disabled) { last = all[q]; break; }
+        if (last) { last._fastBox = par; out.push(last); }
+        continue;
+      }
       // Ana listedeki yüzlerce afiş tek tek ölçülmez: yalnızca biri aday olur (hızlı yol: gridMove)
       if (all[i].parentNode === itemsBox) {
         if (anyItem) continue;
         var rem = S.zoneFocus.items;
         var pick = rem && rem.parentNode === itemsBox ? rem : itemsBox.querySelector('.item');
-        if (pick && pick.offsetParent !== null) { out.push(pick); anyItem = true; }
+        if (pick && pick.offsetParent !== null) { pick._fastBox = itemsBox; out.push(pick); anyItem = true; }
         continue;
       }
       if (all[i].offsetParent !== null && !all[i].disabled) out.push(all[i]);
     }
     return out;
+  }
+
+  var FAST_LISTS = { 'cat-list': 1, 'g-cats': 1, 'g-items': 1 }, focusTick = 0;
+  document.addEventListener('focusin', function (e) {
+    var t = e.target, par = t && t.parentNode;
+    if (par && (FAST_LISTS[par.id] || (par.classList && par.classList.contains('hrow')))) par._last = t;
+  });
+  // Öne çıkanlar sıralarında: sol / sağ aynı sırada, yukarı / aşağı komşu sıraya
+  function rowMove(dir, cur) {
+    var row = cur && cur.parentNode;
+    if (!row || !row.classList || !row.classList.contains('hrow')) return false;
+    if (dir === 'left' || dir === 'right') {
+      var el = dir === 'right' ? cur.nextElementSibling : cur.previousElementSibling;
+      if (!el) return dir === 'right';
+      focusEl(el); return true;
+    }
+    var r = row;
+    do { r = dir === 'down' ? r.nextElementSibling : r.previousElementSibling; } while (r && !(r.classList && r.classList.contains('hrow')));
+    if (!r) return false;
+    var t = r._last && r._last.parentNode === r ? r._last : r.querySelector('.item');
+    if (!t) return false;
+    focusEl(t); return true;
+  }
+  // Dikey listede yukarı / aşağı: bir önceki / sonraki satır, ölçüm yok
+  function listMove(dir, cur) {
+    var par = cur && cur.parentNode;
+    if (!par || !FAST_LISTS[par.id] || (dir !== 'up' && dir !== 'down')) return false;
+    var el = cur;
+    for (;;) {
+      el = dir === 'down' ? el.nextElementSibling : el.previousElementSibling;
+      if (!el && dir === 'down' && par.id === 'g-items' && !G.series && G.rendered < G.list.length) {
+        var before = G.rendered; guideRender();
+        if (G.rendered === before) return false;
+        el = cur; continue;
+      }
+      if (!el) return false;
+      if (el.classList.contains('f') && !el.disabled && el.offsetParent !== null) { focusEl(el); return true; }
+    }
   }
 
   // Ana listede (afiş ızgarası ya da satırlar) komşuyu sıra numarasından bul: ölçüm yok
@@ -220,6 +270,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (!el) return;
     // Kaydırmayı kendimiz yapıyoruz; tarayıcının ayrıca kaydırması TV'de pahalı
     try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+    var row = el.parentNode;
+    if (row && row.classList && row.classList.contains('hrow')) {
+      // Yatay sırada: öğe görünür kalsın, sıranın kendisi dikeyde kaydırılsın
+      var l = el.offsetLeft, w = el.offsetWidth, pad = 40;
+      if (l - pad < row.scrollLeft) row.scrollLeft = Math.max(0, l - pad);
+      else if (l + w + pad > row.scrollLeft + row.clientWidth) row.scrollLeft = l + w + pad - row.clientWidth;
+      var head = row.previousElementSibling, sp2 = row.parentNode;
+      var rt = head ? head.offsetTop : row.offsetTop, rb = row.offsetTop + row.offsetHeight;
+      if (rt - 20 < sp2.scrollTop) sp2.scrollTop = Math.max(0, rt - 20);
+      else if (rb + 20 > sp2.scrollTop + sp2.clientHeight) sp2.scrollTop = rb + 20 - sp2.clientHeight;
+      return;
+    }
     var sp = scrollParent(el);
     if (!sp) return;
     var top = el.offsetTop, bottom = top + el.offsetHeight, margin = el.offsetHeight;
@@ -229,7 +291,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 
   function move(dir) {
     var cur = document.activeElement;
-    if (gridMove(dir, cur)) return;
+    if (gridMove(dir, cur) || listMove(dir, cur) || rowMove(dir, cur)) return;
     var list = focusables();
     if (list.indexOf(cur) < 0) { focusEl(list[0]); return; }
     var r = cur.getBoundingClientRect();
@@ -237,7 +299,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     for (var i = 0; i < list.length; i++) {
       var el = list[i];
       if (el === cur) continue;
-      var b = el.getBoundingClientRect(), main, cross, overlap;
+      // Uzun listeler tek aday: konumu listenin kutusu sayılır, seçilince o listede en son kalınan satıra gidilir
+      var b = (el._fastBox && el._fastBox.contains(el) ? el._fastBox : el).getBoundingClientRect(), main, cross, overlap;
       if (dir === 'right' || dir === 'left') {
         main = dir === 'right' ? b.left - r.right : r.left - b.right;
         overlap = b.top < r.bottom && b.bottom > r.top;
@@ -368,6 +431,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       $('#cat-list').innerHTML = catListHtml(sec, cats);
       var last = S.lastCat[sec];
       if (last && !$('#cat-list .cat[data-cat="' + last + '"]')) last = null;
+      // Filmler / Diziler her açılışta Öne çıkanlar ekranıyla başlar
+      if ($('#cat-list .cat[data-cat="home"]')) last = 'home';
       openCat(last || (S.favs[sec].length ? 'fav' : '*'));
     }).catch(function (e) {
       $('#cat-list').innerHTML = '<p class="empty">' + esc(e.message) + '</p>';
@@ -397,8 +462,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     $('#items').className = sec === 'live' ? 'rows' : 'grid';
     $('#items').innerHTML = '<p class="empty">Yükleniyor…</p>';
     S.zoneFocus.items = null;
-    S.trendCat = /^tr:/.test(catId);
+    S.trendCat = /^tr:/.test(catId) || catId === 'home';
     updateFilterButtons();
+    if (catId === 'home') { openHome(); return; }
     if (S.trendCat) { openTrendCat(catId); return; }
 
     loadList(sec, catId).then(function (arr) {
@@ -483,6 +549,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     else if (rated && S.sort === 'az') list.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'tr'); });
     S.list = list;
     S.rendered = 0;
+    if ($('#items').classList.contains('home')) $('#items').className = 'grid';
     $('#items').innerHTML = '';
     var total = source.length;
     if (!S.seriesView) {
@@ -715,7 +782,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function catListHtml(sec, cats) {
     var html = '', tr = trendSections(sec);
     if (tr.length) {
-      html += '<div class="cat-head">Yeni ve trend</div>' + tr.map(function (t) {
+      html += '<div class="cat-head">Yeni ve trend</div>' +
+        '<button class="f cat trend home" data-cat="home">Öne çıkanlar</button>' + tr.map(function (t) {
         return '<button class="f cat trend" data-cat="tr:' + esc(t.id) + '">' + esc(t.title) + '</button>';
       }).join('') + '<div class="cat-head">Kütüphane</div>';
     }
@@ -778,14 +846,44 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     });
   }
 
-  function trendItemHtml(it, i) {
+  // Öne çıkanlar: her trend listesi yan yana kaydırılan tek bir sıra; Top 10 listelerinde büyük sıra numarası
+  function openHome() {
+    var sec = S.section, secs = trendSections(sec);
+    $('#content-title').textContent = 'Öne çıkanlar';
+    $('#items').className = 'grid home';
+    loadList(sec, '*').catch(function () { return []; }).then(function (lib) {
+      if (S.section !== sec || S.catId !== 'home' || S.seriesView) return;
+      var map = buildIndex(sec, Array.isArray(lib) ? lib : []), all = [], html = '';
+      secs.forEach(function (t) {
+        if (!t.items || !t.items.length) return;
+        var start = all.length, have = 0;
+        t.items.forEach(function (x) {
+          var it = { _trend: true, name: x.t, x: x };
+          it._match = matchLib(x, map);
+          if (it._match) have++;
+          all.push(it);
+        });
+        var top = t.items.some(function (x) { return x.n; });
+        html += '<h3 class="row-h">' + esc(t.title) + '<span>' + have + ' / ' + t.items.length + ' sağlayıcında var</span></h3>' +
+          '<div class="hrow' + (top ? ' top10' : '') + '">' +
+          all.slice(start).map(function (it, k) { return trendItemHtml(it, start + k, top); }).join('') + '</div>';
+      });
+      S.base = all; S.list = all; S.rendered = all.length;
+      $('#items').innerHTML = html || '<p class="empty">Trend listeleri henüz hazır değil.</p>';
+      $('#content-count').textContent = '';
+    });
+  }
+
+  function trendItemHtml(it, i, big) {
     var x = it.x, m = it._match, sec = S.section;
     var img = x.p || (m && (sec === 'series' ? m.cover : m.stream_icon));
     var fav = m && isFav(sec, m) ? ' fav' : '';
-    return '<button class="f item' + fav + (m ? '' : ' missing') + '" data-i="' + i + '"><div class="poster"><span class="ph">' + esc(x.t) + '</span>' +
+    return '<button class="f item' + fav + (m ? '' : ' missing') + '" data-i="' + i + '">' +
+      (big && x.n ? '<span class="tnum">' + x.n + '</span>' : '') +
+      '<div class="poster"><span class="ph">' + esc(x.t) + '</span>' +
       (img ? '<img src="' + esc(img) + '" loading="lazy" onerror="this.remove()">' : '') +
       (x.r ? '<span class="rate">★ ' + (+x.r).toFixed(1) + '</span>' : '') +
-      (x.n ? '<span class="rank">' + x.n + '</span>' : '') +
+      (x.n && !big ? '<span class="rank">' + x.n + '</span>' : '') +
       (m ? '' : '<span class="nope">Sağlayıcında yok</span>') +
       '</div><span class="name">' + esc(x.t) + (x.y ? ' (' + x.y + ')' : '') + '</span></button>';
   }
@@ -850,7 +948,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // o: { onText(t), onFinal(t, alternatifler), onState(dinliyor), onFail(kod) }
   function listen(o) {
     if (F.rec) { try { F.rec.abort(); } catch (e) {} F.rec = null; }
-    if (!SR) { o.onFail(''); return; }
+    if (!SR || F.srBroken) { o.onFail(F.srBroken || ''); return; }
     var r, got = false;
     try { r = new SR(); } catch (e) { o.onFail(''); return; }
     r.lang = F.lang === 'en' ? 'en-US' : 'tr-TR';
@@ -874,6 +972,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       var e = ev && ev.error;
       if (e === 'aborted') return;
       if (e === 'no-speech') { o.onFail('no-speech'); return; }
+      // İzin yok / servis kapalı: bu açılışta bir daha deneme, doğrudan TV klavyesinin mikrofonuna geç
+      if (e === 'not-allowed' || e === 'service-not-allowed' || e === 'network' || e === 'audio-capture') F.srBroken = e;
       o.onFail(e || 'error');
     };
     r.onend = function () { if (F.rec === r) F.rec = null; o.onState(false); };
@@ -883,9 +983,22 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function langName2() { return F.lang === 'en' ? 'English' : 'Türkçe'; }
   function noMicText(code) {
     if (code === 'no-speech') return 'Ses duyulamadı. Tekrar dene ve kumandayı ağzına yakın tut.';
-    return 'Bu TV, uygulamaların mikrofonu doğrudan kullanmasına izin vermedi' + (code ? ' (' + code + ')' : '') +
-      '. Arama kutusuna gelip OK’e bas; TV klavyesindeki mikrofon simgesiyle söyle ya da yaz. ' +
-      'TV klavyesinin mikrofonu TV’nin dil ayarındaki dili dinler.';
+    return 'Klavye açıldı: kumandadaki mikrofon tuşuna basılı tutup söyle, bırakınca arama kendiliğinden başlar. ' +
+      'Türkçe / İngilizce için klavyedeki dil (küre) tuşuyla dili değiştir.' + (code ? ' (' + code + ')' : '');
+  }
+  // Konuşma tanıma yoksa: arama kutusunu seç ve TV klavyesini aç (mikrofon tuşu klavyeye yazar)
+  function kbVoice(inp) {
+    if (!inp) return;
+    focusEl(inp);
+    try { inp.select(); } catch (e) {}
+    try { inp.click(); } catch (e) {}
+  }
+  // Kutuya yazılan ya da söylenen metin yazmayı bırakınca kendiliğinden aranır
+  function autoSearch(inp, run) {
+    var t = 0, last = '';
+    function go() { clearTimeout(t); t = setTimeout(function () { var v = inp.value.trim(); if (v && v !== last) { last = v; run(v); } }, 900); }
+    inp.addEventListener('input', go);
+    inp.addEventListener('change', go);
   }
 
   /* --- Eşleştirme --- */
@@ -1053,6 +1166,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       $('#find-q').addEventListener('keydown', function (e) {
         if (e.keyCode === 13) { e.preventDefault(); findRun(this.value); }
       });
+      autoSearch($('#find-q'), function (v) { findRun(v, null, true); });
       $('#find').addEventListener('click', function (e) {
         var b = e.target.closest('button');
         if (!b) return;
@@ -1084,11 +1198,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       onState: function (on) { micUi('find-mic', on); if (on) findStatus('Dinliyorum (' + langName2() + ')… Söyleyince kendiliğinden arar.'); },
       onText: function (t) { $('#find-q').value = t; },
       onFinal: function (t, alts) { findRun(t, alts); },
-      onFail: function (code) { findStatus(noMicText(code)); if (code !== 'no-speech') focusEl($('#find-q')); }
+      onFail: function (code) { findStatus(noMicText(code)); if (code !== 'no-speech') kbVoice($('#find-q')); }
     });
   }
 
-  function findRun(q, alts) {
+  function findRun(q, alts, keep) {
     stopListen();
     q = String(q || '').trim();
     F.q = q;
@@ -1100,11 +1214,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     findSearch(q, alts).then(function (r) {
       if (job !== F.busy) return;
       F.res = r.res;
-      findRender(q, r.total, r.altN);
+      findRender(q, r.total, r.altN, keep);
     });
   }
 
-  function findRender(q, total, altN) {
+  function findRender(q, total, altN, keep) {
     var html = '';
     FIND_SECS.forEach(function (x) {
       var arr = F.res[x[0]];
@@ -1117,7 +1231,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       (F.lang === 'tr' ? 'English' : 'Türkçe') + ' adını denemeyi düşünebilirsin.</p>';
     findStatus(total ? '“' + q + '” için ' + total + ' sonuç' + (altN ? ' (Türkçe ve İngilizce adlarıyla birlikte)' : '') : '');
     var first = $('#find-res .item');
-    if (first) focusEl(first);
+    if (first && !keep) focusEl(first);
   }
 
   function findPick(b) {
@@ -1688,6 +1802,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     retries = 0;
     P.audioApplied = P.subsApplied = P.autoTried = P.started = false;
     P.nextOff = false; nextUpHide();
+    $('#pausemark').classList.add('hidden');
     $('#spinner').classList.remove('hidden');
     $('#osd-title').textContent = (p.type === 'live' && it.num ? it.num + '   ' : '') + (it.name || it.title || '');
     if (p.type === 'live') $('#osd-sub').textContent = 'Canlı';
@@ -1702,8 +1817,8 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     $('#osd-hint').textContent = p.type === 'live'
       ? 'OK: kanal listesi     Yukarı / aşağı: kanal     Sol / sağ: menü     Yeşil: sesli ara     Sarı: görüntü     Geri: listeler'
       : p.type === 'episode'
-        ? 'OK: duraklat     Sol / sağ: 10 sn     Yukarı / aşağı: menü (Sonraki bölüm, Bölümler)     Mavi: bölümler     Yeşil: sesli ara     Geri: listeler'
-        : 'OK: duraklat     Sol / sağ: 10 sn     Yukarı / aşağı: menü     Yeşil: sesli ara     Sarı: görüntü     Geri: listeler';
+        ? 'OK: duraklat / devam     Sol / sağ: 10 sn     Yukarı / aşağı: menü (Sonraki bölüm, Bölümler)     Mavi: bölümler     Yeşil: sesli ara     Geri: listeler'
+        : 'OK: duraklat / devam     Sol / sağ: 10 sn     Yukarı / aşağı: menü     Yeşil: sesli ara     Sarı: görüntü     Geri: listeler';
     $('#osd-bar').style.width = '0';
     $('#osd-time').textContent = '';
     renderBar();
@@ -1753,6 +1868,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       }
     });
     video.addEventListener('resize', applyZoom);
+    video.addEventListener('pause', pauseUi);
+    video.addEventListener('play', pauseUi);
+    video.addEventListener('playing', pauseUi);
     video.addEventListener('loadedmetadata', function () {
       applyZoom();
       setTimeout(applyTrackPrefs, 500);
@@ -1807,6 +1925,18 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     if (video.paused) { var p = video.play(); if (p && p.catch) p.catch(noop); } else video.pause();
     showOsd();
   }
+  // Duraklatma durumu: ortada işaret, alt çubukta düğme yazısı
+  function pauseUi() {
+    var paused = !!(S.play && S.play.type !== 'live' && video.paused && P.started);
+    $('#pausemark').classList.toggle('hidden', !paused);
+    var b = $('#pbar .pbtn[data-act="pause"]');
+    if (b) b.textContent = paused ? '▶  Devam' : '❚❚  Duraklat';
+  }
+  // Magic Remote imleciyle görüntüye tıklama: film / dizide duraklat-devam, kanalda listeleri aç
+  $('#player').addEventListener('click', function (e) {
+    if (!S.play || P.layer || M.on || e.target.closest('#pbar, #pmenu, #guide, #pfind, #nextup')) return;
+    if (S.play.type === 'live') openGuide(); else togglePause();
+  });
 
   function seek(sec) {
     if (!video.duration || !isFinite(video.duration)) return;
@@ -1814,10 +1944,19 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     showOsd();
   }
 
+  // Kanal değiştirme: ad hemen görünür, yayın tuşa basmayı bırakınca açılır. Arka arkaya basınca
+  // sağlayıcıya her kanal için ayrı bağlantı gitmez (tek bağlantı izni olan hesaplarda geçişi çok hızlandırır)
+  var zapT = 0;
   function zap(d) {
     var p = S.play, n = p.list.length;
     p.idx = (p.idx + d + n) % n;
-    loadCurrent();
+    var it = p.list[p.idx];
+    $('#osd-title').textContent = (p.type === 'live' && it.num ? it.num + '   ' : '') + (it.name || it.title || '');
+    $('#osd-epg').innerHTML = '';
+    showOsd();
+    if (!zapT) { stopVideo(); $('#spinner').classList.remove('hidden'); }
+    clearTimeout(zapT);
+    zapT = setTimeout(function () { zapT = 0; if (S.play === p) loadCurrent(); }, 450);
   }
 
   function hideLayers() {
@@ -1830,6 +1969,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   }
 
   function closePlayer() {
+    clearTimeout(zapT); zapT = 0;
     if (M.on) stopMulti(false);
     savePos(true);
     stopVideo();
@@ -2003,6 +2143,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       $('#pf-q').addEventListener('keydown', function (e) {
         if (e.keyCode === 13) { e.preventDefault(); pfRun(this.value); }
       });
+      autoSearch($('#pf-q'), function (v) { pfRun(v, null, true); });
       el.addEventListener('click', function (e) {
         var b = e.target.closest('button');
         if (!b) return;
@@ -2027,11 +2168,11 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       onState: function (on) { micUi('pf-mic', on); if (on) pfStatus('Dinliyorum (' + langName2() + ')…'); },
       onText: function (t) { $('#pf-q').value = t; },
       onFinal: function (t, alts) { pfRun(t, alts); },
-      onFail: function (code) { pfStatus(noMicText(code)); if (code !== 'no-speech') focusEl($('#pf-q')); }
+      onFail: function (code) { pfStatus(noMicText(code)); if (code !== 'no-speech') kbVoice($('#pf-q')); }
     });
   }
 
-  function pfRun(q, alts) {
+  function pfRun(q, alts, keep) {
     stopListen();
     q = String(q || '').trim();
     if (!q) { pfStatus('Bir ad söyle ya da yaz.'); return; }
@@ -2056,7 +2197,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       $('#pf-res').innerHTML = html || '<p class="empty">“' + esc(q) + '” için sonuç yok.</p>';
       pfStatus(r.total ? '“' + q + '” için ' + r.total + ' sonuç' : '');
       var first = $('#pf-res .pfitem');
-      if (first) focusEl(first);
+      if (first && !keep) focusEl(first);
     });
   }
 
@@ -2082,6 +2223,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   function renderBar() {
     var live = S.play && S.play.type === 'live';
     var btns = [['guide', live ? 'Kanal listesi' : 'Listeler'], ['audio', 'Ses'], ['subs', 'Altyazı']];
+    if (!live) btns.unshift(['pause', video.paused && P.started ? '▶  Devam' : '❚❚  Duraklat']);
     if (S.play && S.play.type === 'episode') {
       btns.unshift(['eps', 'Bölümler']);
       if (hasNextEp()) btns.unshift(['next', 'Sonraki bölüm ▶']);
@@ -2096,6 +2238,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
     var b = e.target.closest('.pbtn');
     if (!b || !S.play) return;
     var a = P.barBtn = b.getAttribute('data-act');
+    if (a === 'pause') { togglePause(); return; }
     if (a === 'guide') openGuide(); else if (a === 'audio') openAudioMenu(); else if (a === 'multi') openMultiMenu(); else if (a === 'avsync') openAudioMenu(true); else if (a === 'zoom') openZoomMenu(); else if (a === 'next') playNextEp(); else if (a === 'eps') openEpisodesMenu(); else if (a === 'find') openPlayerFind(true); else openSubsMenu();
   });
 
@@ -2795,6 +2938,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   $('#g-tabs').addEventListener('click', function (e) {
     var b = e.target.closest('.gtab');
     if (b && b.getAttribute('data-sec') === 'exit') { closePlayer(); return; }
+    if (b && b.getAttribute('data-sec') === 'full') { closeAll(); return; }
     if (b) guideSection(b.getAttribute('data-sec'));
   });
   $('#g-cats').addEventListener('click', function (e) {
@@ -2818,6 +2962,9 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       guideOpenSeries(G.list[i], i); return;
     }
     var list = G.list, type = G.sec === 'live' ? 'live' : 'vod';
+    // Şu an oynayan öğe seçilirse yeniden açma, tam ekrana dön
+    var curIt = S.play && S.play.list[S.play.idx];
+    if (!M.on && curIt && S.play.type === type && list[i] && curIt.stream_id === list[i].stream_id) { closeAll(); return; }
     if (M.on) {
       if (type !== 'live') { toast('Çoklu ekranda yalnızca canlı kanallar açılabilir. Önce Geri ile tek ekrana dön.'); return; }
       closeAll(); tilePlay(M.tiles[M.active], list, i);

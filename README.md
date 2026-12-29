@@ -26,6 +26,14 @@ Xtream Codes API ile çalışan, TV kumandasıyla kullanılmak üzere tasarlanm�
 - İzlerken Geri tuşu yayını kapatmaz, listeleri açar; yayından çıkmak için panelde "Ana menü"
 - CH + sonraki, CH − önceki kanal
 
+## Öne çıkanlar
+
+Filmler ve Diziler her açılışta **Öne çıkanlar** ekranıyla başlar: Netflix Türkiye / Almanya Top 10 ve diğer trend listeleri yan yana kaydırılan sıralar halinde, Top 10'larda büyük sıra numarasıyla. Sol / sağ aynı sırada, yukarı / aşağı başka sıraya geçer.
+
+## Duraklat / devam
+
+Film ve dizide OK duraklatır ve devam ettirir; alt çubukta da ilk düğme **Duraklat / Devam**. Magic Remote imleciyle görüntüye tıklamak da duraklatır.
+
 ## Dizi izlerken
 
 - Bölümün son 45 saniyesinde sağ altta **Sonraki bölüm** kartı çıkar: OK hemen geçer, Geri kartı kapatır; hiçbir şeye basmazsan bölüm bitince sonraki kendiliğinden başlar (sezon sonunda bir sonraki sezona geçer).
@@ -37,7 +45,7 @@ Xtream Codes API ile çalışan, TV kumandasıyla kullanılmak üzere tasarlanm�
 
 ## Geri tuşu
 
-Tam ekranda **Geri** listeleri açar (yayın küçük pencerede sürer); listeler açıkken ikinci **Geri** yayını kapatıp ana ekrana döner.
+Tam ekranda **Geri** listeleri açar (yayın küçük pencerede sürer); listeler açıkken ikinci **Geri** yayını kapatıp ana ekrana döner. Küçük ekrandan tam ekrana dönmek için üstteki **Tam ekran** düğmesi ya da listede oynayan kanala OK.
 
 ## Anahtarları telefondan gönder
 
