@@ -632,3 +632,10 @@ h1, h2, h3, #h-title, #osd-title { letter-spacing: -0.02em; }
 #player.guide-open #pausemark { display: none; }
 .gtab.gfull { margin-left: 1.4rem; color: var(--text); }
 .gtab.gfull + .gexit { margin-left: 0.2rem; }
+
+/* ---------- Kanal değiştirirken büyük kanal kutusu ---------- */
+#zapbox { position: absolute; top: 3rem; left: 3.5rem; display: flex; align-items: baseline; padding: 1rem 1.8rem; border-radius: 0.7rem; background: rgba(8, 17, 29, 0.9); border: 0.15rem solid var(--focus); max-width: 60%; }
+#zapbox b { font-size: 3.2rem; font-weight: 800; color: var(--focus); margin-right: 1.2rem; font-variant-numeric: tabular-nums; }
+#zapbox span { font-size: 2rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#zapbox.hidden { display: none; }
+#player.guide-open #zapbox { display: none; }

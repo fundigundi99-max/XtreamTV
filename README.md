@@ -26,6 +26,15 @@ Xtream Codes API ile çalışan, TV kumandasıyla kullanılmak üzere tasarlanm�
 - İzlerken Geri tuşu yayını kapatmaz, listeleri açar; yayından çıkmak için panelde "Ana menü"
 - CH + sonraki, CH − önceki kanal
 
+## Kumanda tuşları
+
+Kanalı yalnızca **CH / P** tuşu değiştirir; ses tuşlarına uygulama dokunmaz, sesi TV ayarlar. Canlı yayında ok tuşları alt çubuğu açar.
+
+## Hız ölçümü ve otomatik test
+
+- **Ayarlar → Hız ölçümü**: TV'nin kendisinde ölçülen tuş tepki süreleri (en yavaşları ve nerede olduğu), yayın açılış süreleri ve son basılan tuş kodları. Yavaşlık olursa bu bölümün fotoğrafı sebebi gösterir.
+- **Hız testi** (`perf-test.js`, `.github/workflows/perf.yml`): app.js, ui.html ya da style.css her yüklendiğinde GitHub Actions'ta kendiliğinden çalışır. Uygulamayı yavaşlatılmış bir tarayıcıda sahte bir sağlayıcıyla (1500 kanal, 4000 film) açar; liste gezinmesini, kanal değiştirmeyi (fazla atlama, tek bağlantı), ses ve ok tuşlarının kanal değiştirmediğini ve tepki sürelerini kontrol eder. Bir kontrol bozulursa yüklemenin yanında kırmızı çarpı çıkar; TV'ye geçmeden önce düzeltilir.
+
 ## Öne çıkanlar
 
 Filmler ve Diziler her açılışta **Öne çıkanlar** ekranıyla başlar: Netflix Türkiye / Almanya Top 10 ve diğer trend listeleri yan yana kaydırılan sıralar halinde, Top 10'larda büyük sıra numarasıyla. Sol / sağ aynı sırada, yukarı / aşağı başka sıraya geçer.
