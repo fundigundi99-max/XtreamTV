@@ -4,7 +4,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
  * Eski TV tarayıcıları için ES5 ile yazıldı (Tizen 3+, webOS 3+). */
 (function () {
   'use strict';
-  var APP_VERSION = '1.13.0';
+  var APP_VERSION = '1.13.1';
 
   function $(s) { return document.querySelector(s); }
   function enc(s) { return encodeURIComponent(s); }
@@ -1971,7 +1971,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       if (S.play !== p) return;
       loadCurrent();
       box._h = setTimeout(function () { box.classList.add('hidden'); }, 1500);
-    }, 600);
+    }, 350);
   }
 
   function hideLayers() {
@@ -3545,7 +3545,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
       last.forEach(function (x) { s2 += x.ms; if (x.ms > mx.ms) mx = x; });
       html += row('Yayın açılışı (son ' + last.length + ')', 'ortalama ' + pmSec(s2 / last.length) + ', en uzun ' + pmSec(mx.ms) + ' (' + mx.name + ')');
     }
-    if (PM.codes.length) html += row('Son basılan tuş kodları', PM.codes.join(', '));
+    if (PM.codes.length) html += '<div class="set-row"><span>Son basılan tuşlar</span><span class="pm-codes">' + PM.codes.map(esc).join('<br>') + '</span></div>';
     return html;
   }
 
@@ -3554,7 +3554,10 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
   // Ses tuşları (ses aç / kıs / sessiz): uygulama hiçbir şey yapmaz, sesi TV ayarlar
   var VOLUME_KEYS = { 447: 1, 448: 1, 449: 1, 173: 1, 174: 1, 175: 1, 181: 1, 182: 1, 183: 1, 24: 1, 25: 1 };
   document.addEventListener('keydown', function (e) {
-    PM.codes.push(e.keyCode); if (PM.codes.length > 8) PM.codes.shift();
+    // Tuş kodu, adı ve hangi ekranda basıldığı (ses / kanal tuşu karışmasını bulmak için)
+    var scr = currentScreen(), where = scr === 'player' ? (P.layer ? 'izlerken menü' : 'izlerken') : scr === 'main' ? 'ana ekran' : scr;
+    PM.codes.push(e.keyCode + (e.key && e.key.length > 1 ? ' ' + e.key : '') + ' (' + where + ')');
+    if (PM.codes.length > 16) PM.codes.shift();
     if (VOLUME_KEYS[e.keyCode]) { e.stopImmediatePropagation(); return; }
   }, true);
   document.addEventListener('keydown', function (e) {
